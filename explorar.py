@@ -56,9 +56,9 @@ tipo = """
 lag1 = """   
         with cte as(select account_id, trans_id, date, type, amount, balance, LAG(balance) OVER (partition by account_id order by date asc, trans_id asc) as saldo_anterior from trans)
 
-        ,cte_2 as(select *, case when type = 'PRIJEM' then saldo_anterior + amount when type in ('VYDAJ','VYBER') then saldo_anterior - amount else null end as saldo_esperado from cte)
+        ,cte_2 as(select *, case when type = 'PRIJEM' then saldo_anterior + amount when type in ('VYDAJ','VYBER') then saldo_anterior - amount else null end as saldo_inicial from cte)
 
-        select count(*) as cantidad, sum(case when saldo_anterior is null then 1 else 0 end) as no_conciliables, sum( case when ABS(balance - saldo_esperado) > 0.01 then 1 else 0 end) as fallan,
+        select count(*) as cantidad, sum(case when saldo_anterior is null then 1 else 0 end) as no_conciliables, sum( case when ABS(balance - saldo_inicial) > 0.01 then 1 else 0 end) as fallan,
          SUM(CASE WHEN type not in ('PRIJEM','VYDAJ','VYBER') THEN 1 ELSE 0 END) as tipos_desconocidos   from cte_2
 
 
