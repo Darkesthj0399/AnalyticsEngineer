@@ -168,6 +168,101 @@ consulta3 = """
     where fecha_dato = '2016-05-28'
 
 """
-con.sql(consulta6).show(max_rows=50)
+
+
+consultaA = """
+   select ncodpers, fecha_dato, ind_tjcr_fin_ult1 as tarj_cred, 
+   LAG (ind_tjcr_fin_ult1) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as tarj_cred_ant,
+   LEAD (ind_tjcr_fin_ult1) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as tarj_cred_sig,
+   LAG (fecha_dato) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as fecha_ant,
+   LEAD (fecha_dato) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as fecha_sig
+   from santander
+   where ncodpers = 17222
+
+"""
+
+
+consultaB = """
+   with base as (select ncodpers, fecha_dato, ind_tjcr_fin_ult1 as tarj_cred, 
+   LAG (ind_tjcr_fin_ult1) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as tarj_cred_ant,
+   LEAD (ind_tjcr_fin_ult1) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as tarj_cred_sig,
+   LAG (fecha_dato) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as fecha_ant,
+   LEAD (fecha_dato) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as fecha_sig
+   from santander)
+   
+  select count(*) as filas_total,
+  sum(CASE WHEN fecha_ant <> fecha_dato - INTERVAL 1 MONTH THEN 1 ELSE 0 END) as saltos_ant,
+  sum(CASE WHEN fecha_sig <> fecha_dato + INTERVAL 1 MONTH THEN 1 ELSE 0 END) as saltos_sig
+  from base 
+
+"""
+
+
+consultaC = """
+   with base as (select ncodpers, fecha_dato, ind_tjcr_fin_ult1 as tarj_cred, 
+   LAG (ind_tjcr_fin_ult1) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as tarj_cred_ant,
+   LEAD (ind_tjcr_fin_ult1) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as tarj_cred_sig,
+   LAG (fecha_dato) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as fecha_ant,
+   LEAD (fecha_dato) OVER (PARTITION BY ncodpers ORDER BY fecha_dato) as fecha_sig,
+   MAX(ind_tjcr_fin_ult1) OVER (
+    PARTITION BY ncodpers
+    ORDER BY fecha_dato
+    ROWS BETWEEN 2 FOLLOWING AND UNBOUNDED FOLLOWING
+    ) AS recuperan_despues
+   from santander)
+   
+   
+  select fecha_dato,
+  sum(CASE WHEN recuperan_despues = 1 and  tarj_cred_ant= 1 and tarj_cred = 0 and tarj_cred_sig= 0 THEN 1 ELSE 0 END) as recuperan_dsp,
+  sum(CASE WHEN tarj_cred_ant = 1  and tarj_cred = 0 and tarj_cred_sig= 0 THEN 1 ELSE 0 END) as abandonos,
+  sum(CASE WHEN recuperan_despues = 1 and  tarj_cred_ant= 1 and tarj_cred = 0 and tarj_cred_sig= 0 THEN 1 ELSE 0 END)/ sum(CASE WHEN tarj_cred_ant = 1  and tarj_cred = 0 and tarj_cred_sig= 0 THEN 1 ELSE 0 END) as pct
+  from base 
+  where fecha_ant = fecha_dato - INTERVAL 1 MONTH and fecha_sig= fecha_dato + INTERVAL 1 MONTH
+  group by fecha_dato
+
+"""
+
+consultaD = """
+   WITH largo AS (
+  UNPIVOT (
+    SELECT ncodpers, fecha_dato, segmento,
+      ind_recibo_ult1
+    FROM santander
+  )
+  ON COLUMNS(* EXCLUDE (ncodpers, fecha_dato, segmento))
+  INTO NAME producto VALUE tiene
+)
+   
+   ,base as (select ncodpers, fecha_dato, tiene as tarj_cred, producto,
+     LAG(tiene) OVER (PARTITION BY ncodpers, producto ORDER BY fecha_dato) as tarj_cred_ant,
+     LEAD(tiene) OVER (PARTITION BY ncodpers, producto ORDER BY fecha_dato) as tarj_cred_sig,
+     LAG(fecha_dato) OVER (PARTITION BY ncodpers, producto ORDER BY fecha_dato) as fecha_ant,
+     LEAD(fecha_dato) OVER (PARTITION BY ncodpers, producto ORDER BY fecha_dato) as fecha_sig,
+     MAX(tiene) OVER (
+      PARTITION BY ncodpers, producto
+      ORDER BY fecha_dato
+      ROWS BETWEEN 2 FOLLOWING AND UNBOUNDED FOLLOWING
+      ) AS recuperan_despues,
+      segmento
+     from largo) 
+
+
+  select segmento, 
+  sum(CASE WHEN tarj_cred_ant = 1 THEN 1 ELSE 0 END) as tenian_mes_ant,
+  sum(CASE WHEN recuperan_despues = 1 and  tarj_cred_ant= 1 and tarj_cred = 0 and tarj_cred_sig= 0 THEN 1 ELSE 0 END) as recuperan_dsp,
+  sum(CASE WHEN tarj_cred_ant = 1  and tarj_cred = 0 and tarj_cred_sig= 0 THEN 1 ELSE 0 END) as abandonos,
+  sum(CASE WHEN recuperan_despues = 0 and tarj_cred_ant = 1 and tarj_cred = 0 and tarj_cred_sig = 0 THEN 1 ELSE 0 END) as abandonos_def, 
+  100.0 * sum(CASE WHEN recuperan_despues = 0 and tarj_cred_ant = 1 and tarj_cred = 0 and tarj_cred_sig = 0 THEN 1 ELSE 0 END)
+  / sum(CASE WHEN tarj_cred_ant = 1 THEN 1 ELSE 0 END) as pct_def
+  from base 
+  where fecha_ant = fecha_dato - INTERVAL 1 MONTH and fecha_sig= fecha_dato + INTERVAL 1 MONTH and fecha_dato between DATE '2015-02-28' and '2015-10-28'
+  and producto = 'ind_recibo_ult1'
+  group by segmento 
+
+"""
+
+
+
+con.sql(consultaD).show(max_rows=50)
 #con.sql("DESCRIBE santander").show(max_rows=50)
 con.close()
