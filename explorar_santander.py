@@ -443,6 +443,80 @@ consultaA10 = """
 
 """
 
-con.sql(consultaA10).show(max_rows=50)
+consultaA11 = """
+
+    select * from fct_cliente_mes
+
+"""
+
+
+consultaA12 = """
+
+    CREATE OR REPLACE TABLE fct_reclamo AS
+
+    select r.id_reclamo,r.ncodpers,r.fecha_hora,r.canal,d.cod_producto,r.texto,r.estado, c.categoria_principal
+    , make_date(year(fecha_hora), month(fecha_hora), 28) as fecha_dato
+    from 'data/reclamos_sinteticos.csv' r 
+    left join dim_producto d
+    on r.producto = d.columna_origen
+    left join 'data/clasificacion_reclamos.csv' c
+    on r.id_reclamo = c.id_reclamo
+
+"""
+
+consultaA13 = """
+
+    select count(distinct id_reclamo) from fct_reclamo
+
+"""
+
+consultaA14 = """
+
+    select sum(case when cod_producto is null then 1 else 0 end) as prod_nulos, sum(case when categoria_principal is null then 1 else 0 end) as cat_princ_nulos 
+    from fct_reclamo
+
+"""
+
+
+consultaA15 = r"""
+
+    CREATE OR REPLACE TABLE puente_reclamo_categoria AS
+SELECT
+    id_reclamo,
+    unnest(string_split(
+        regexp_replace(categoria, '[\[\]''" ]', '', 'g'),
+        ','
+    )) AS categoria
+FROM 'data/clasificacion_reclamos.csv';
+
+"""
+
+
+consultaA16 = """
+
+    select COUNT(DISTINCT id_reclamo) from puente_reclamo_categoria
+
+
+
+"""
+
+
+consultaA16 = """
+
+    select p.familia, c.segmento, f.categoria_principal, count(distinct f.ncodpers) as cantidad_clientes
+    , count(id_reclamo) cantidad_reclamos,  ROUND(count(id_reclamo)*100.0/SUM(count(id_reclamo)) OVER (),1) AS porcentaje
+    from fct_reclamo f
+    left join dim_producto p
+    on f.cod_producto = p.cod_producto
+    left join fct_cliente_mes c
+    on f.fecha_dato = c.fecha_dato
+    and f.ncodpers = c.ncodpers
+    group by 1,2,3
+    order by cantidad_reclamos desc
+
+
+
+"""
+con.sql(consultaA16).show(max_rows=50)
 #con.sql("DESCRIBE santander").show(max_rows=50)
 con.close()
