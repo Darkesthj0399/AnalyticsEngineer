@@ -517,6 +517,20 @@ consultaA16 = """
 
 
 """
-con.sql(consultaA16).show(max_rows=50)
+
+
+consultaA17 = """
+
+    select 
+    e.categoria_principal categoria_princ_equipo,f.categoria_principal IA_categ_principal, count(*) cantidad
+    from fct_reclamo f
+    left join 'data/etiquetas_equipo.csv' e
+    on f.id_reclamo = e.id_reclamo
+    where e.categoria_principal <> f.categoria_principal
+    group by e.categoria_principal, f.categoria_principal
+    order by cantidad desc
+
+"""
+con.sql(consultaA17).show(max_rows=50)
 #con.sql("DESCRIBE santander").show(max_rows=50)
 con.close()
